@@ -1,36 +1,36 @@
-pub(crate) const HEADER_BOUNDARY: u64 = 512;
-pub(crate) const HEADER_MPQ_MAGIC: u32 = 0x1A51_504D;
-pub(crate) const HEADER_MPQ_SIZE: u64 = 32;
-pub(crate) const HEADER_USER_MAGIC: u32 = 0x1B51_504D;
+pub const HEADER_BOUNDARY: u64 = 512;
+pub const HEADER_MPQ_MAGIC: u32 = 0x1A51_504D;
+pub const HEADER_MPQ_SIZE: u64 = 32;
+pub const HEADER_USER_MAGIC: u32 = 0x1B51_504D;
 
-pub(crate) const MIN_HASH_TABLE_SIZE: usize = 32;
+pub const MIN_HASH_TABLE_SIZE: usize = 32;
 
-pub(crate) const HASH_TABLE_KEY: u32 = 0xC3AF_3770;
-pub(crate) const HASH_TABLE_ENTRY_SIZE: u32 = 16;
-pub(crate) const HASH_TABLE_EMPTY_ENTRY: u32 = 0xFFFF_FFFF;
-pub(crate) const BLOCK_TABLE_KEY: u32 = 0xEC83_B3A3;
-pub(crate) const BLOCK_TABLE_ENTRY_SIZE: u32 = 16;
+pub const HASH_TABLE_KEY: u32 = 0xC3AF_3770;
+pub const HASH_TABLE_ENTRY_SIZE: u32 = 16;
+pub const HASH_TABLE_EMPTY_ENTRY: u32 = 0xFFFF_FFFF;
+pub const BLOCK_TABLE_KEY: u32 = 0xEC83_B3A3;
+pub const BLOCK_TABLE_ENTRY_SIZE: u32 = 16;
 
-pub(crate) const MPQ_HASH_TABLE_INDEX: u32 = 0x000;
-pub(crate) const MPQ_HASH_NAME_A: u32 = 0x100;
-pub(crate) const MPQ_HASH_NAME_B: u32 = 0x200;
-pub(crate) const MPQ_HASH_FILE_KEY: u32 = 0x300;
-pub(crate) const MPQ_HASH_KEY2_MIX: u32 = 0x400;
+pub const MPQ_HASH_TABLE_INDEX: u32 = 0x000;
+pub const MPQ_HASH_NAME_A: u32 = 0x100;
+pub const MPQ_HASH_NAME_B: u32 = 0x200;
+pub const MPQ_HASH_FILE_KEY: u32 = 0x300;
+pub const MPQ_HASH_KEY2_MIX: u32 = 0x400;
 
-pub(crate) const MPQ_FILE_IMPLODE: u32 = 0x0000_0100;
-pub(crate) const MPQ_FILE_COMPRESS: u32 = 0x0000_0200;
-pub(crate) const MPQ_FILE_ENCRYPTED: u32 = 0x0001_0000;
-pub(crate) const MPQ_FILE_ADJUST_KEY: u32 = 0x0002_0000;
-pub(crate) const MPQ_FILE_EXISTS: u32 = 0x8000_0000;
+pub const MPQ_FILE_IMPLODE: u32 = 0x0000_0100;
+pub const MPQ_FILE_COMPRESS: u32 = 0x0000_0200;
+pub const MPQ_FILE_ENCRYPTED: u32 = 0x0001_0000;
+pub const MPQ_FILE_ADJUST_KEY: u32 = 0x0002_0000;
+pub const MPQ_FILE_EXISTS: u32 = 0x8000_0000;
 
-pub(crate) const COMPRESSION_IMA_ADPCM_MONO_MONO: u8 = 0x40;
-pub(crate) const COMPRESSION_IMA_ADPCM_MONO_STEREO: u8 = 0x80;
-pub(crate) const COMPRESSION_HUFFMAN: u8 = 0x01;
-pub(crate) const COMPRESSION_ZLIB: u8 = 0x02;
-pub(crate) const COMPRESSION_PKWARE: u8 = 0x08;
-pub(crate) const COMPRESSION_BZIP2: u8 = 0x10;
+pub const COMPRESSION_IMA_ADPCM_MONO_MONO: u8 = 0x40;
+pub const COMPRESSION_IMA_ADPCM_MONO_STEREO: u8 = 0x80;
+pub const COMPRESSION_HUFFMAN: u8 = 0x01;
+pub const COMPRESSION_ZLIB: u8 = 0x02;
+pub const COMPRESSION_PKWARE: u8 = 0x08;
+pub const COMPRESSION_BZIP2: u8 = 0x10;
 
-pub(crate) const ASCII_UPPER_LOOKUP_SLASH_INSENSITIVE: [u8; 256] = [
+pub const ASCII_UPPER_LOOKUP_SLASH_INSENSITIVE: [u8; 256] = [
     0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
     0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F,
     0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x5C,
@@ -49,7 +49,7 @@ pub(crate) const ASCII_UPPER_LOOKUP_SLASH_INSENSITIVE: [u8; 256] = [
     0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF,
 ];
 
-pub(crate) const ASCII_UPPER_LOOKUP_SLASH_SENSITIVE: [u8; 256] = [
+pub const ASCII_UPPER_LOOKUP_SLASH_SENSITIVE: [u8; 256] = [
     0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
     0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F,
     0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F,
