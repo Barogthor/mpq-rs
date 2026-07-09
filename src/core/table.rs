@@ -152,7 +152,7 @@ impl FileBlockTable {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct BlockEntry {
     pub file_pos: u64,
     pub compressed_size: u64,
@@ -213,6 +213,18 @@ impl BlockEntry {
     pub fn is_key_adjusted(&self) -> bool {
         (self.flags & MPQ_FILE_ADJUST_KEY) != 0
     }
+
+    pub fn is_single_unit(&self) -> bool {
+        (self.flags & MPQ_FILE_SINGLE_UNIT) != 0
+    }
+
+    /// A file has a sector offset table only when it is split into multiple
+    /// sectors *and* at least one of those sectors is compressed or imploded.
+    /// Stored (uncompressed) files and single-unit files carry no such table:
+    /// their archive data is the raw sector payload laid out back-to-back.
+    pub fn has_sector_offset_table(&self) -> bool {
+        (self.is_compressed() || self.is_imploded()) && !self.is_single_unit()
+    }
 }
 
 #[derive(Debug)]
@@ -243,6 +255,15 @@ impl SectorOffsets {
             offsets[i as usize] = slice.read_u32::<LE>()?;
         }
 
+        // A valid sector offset table is monotonically non-decreasing: each
+        // entry is the byte offset of the next sector relative to the file's
+        // data start. If it isn't (wrong decryption key, a protected map, or a
+        // file that has no offset table at all), reject it instead of letting
+        // the offset arithmetic in `one`/`all` underflow.
+        if offsets.windows(2).any(|w| w[1] < w[0]) {
+            return Err(MpqError::Corrupted);
+        }
+
         Ok(SectorOffsets { offsets })
     }
 
@@ -262,7 +283,8 @@ impl SectorOffsets {
         if len <= 1 {
             return (0, 0);
         }
-
+        // `from_reader` guarantees the offsets are non-decreasing, so this
+        // subtraction cannot underflow.
         (self.offsets[0], self.offsets[len - 1] - self.offsets[0])
     }
 

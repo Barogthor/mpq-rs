@@ -56,7 +56,9 @@ impl<R: Read + Seek> Archive<R> {
             .hash_table
             .find_entry(name)
             .ok_or(MpqError::FileNotFound)?;
-        let block_entry = self
+        // copy out the block entry so the immutable borrow on `block_table` is
+        // released before we take a mutable borrow on `seeker` below
+        let block_entry = *self
             .block_table
             .get(hash_entry.block_index as usize)
             .ok_or(MpqError::FileNotFound)?;
@@ -73,10 +75,16 @@ impl<R: Read + Seek> Archive<R> {
             None
         };
 
+        // Stored (uncompressed) and single-unit files carry no sector offset
+        // table; their sectors are laid out back-to-back with no header.
+        if !block_entry.has_sector_offset_table() {
+            return self.read_file_without_offset_table(&block_entry, encryption_key);
+        }
+
         // read the sector offsets
         let sector_offsets = SectorOffsets::from_reader(
             &mut self.seeker,
-            block_entry,
+            &block_entry,
             encryption_key.map(|k| k - 1),
         )?;
 
@@ -119,6 +127,55 @@ impl<R: Read + Seek> Archive<R> {
             )?;
 
             result.extend(decoded_sector.iter());
+        }
+
+        Ok(result)
+    }
+
+    /// Read a file that has no sector offset table.
+    ///
+    /// Two kinds of files fall in this category:
+    /// * **single-unit** files, whose entire contents form one indivisible
+    ///   block, and
+    /// * **stored** (uncompressed, non-imploded) files, whose payload is the
+    ///   raw sectors laid out back-to-back.
+    ///
+    /// In both cases the on-disk payload is `compressed_size` bytes and, when
+    /// the file is encrypted, sector `i` is encrypted with `key + i`.
+    fn read_file_without_offset_table(
+        &mut self,
+        block_entry: &BlockEntry,
+        encryption_key: Option<u32>,
+    ) -> Result<Vec<u8>, MpqError> {
+        let raw = self
+            .seeker
+            .read(block_entry.file_pos, block_entry.compressed_size)?;
+
+        if block_entry.is_single_unit() {
+            // one block, sector index 0 -> key is used unchanged
+            let decoded =
+                decode_mpq_block(&raw, block_entry.uncompressed_size, encryption_key)?;
+            return Ok(decoded.into_owned());
+        }
+
+        // Stored multi-sector file: `compressed_size == uncompressed_size`, so
+        // each sector's compressed length equals its uncompressed length and
+        // `decode_mpq_block` only decrypts (no decompression).
+        let sector_size = self.seeker.info().sector_size;
+        let mut result = Vec::with_capacity(block_entry.uncompressed_size as usize);
+        let mut offset = 0usize;
+        let mut remaining = block_entry.uncompressed_size;
+        let mut index = 0u32;
+        while remaining > 0 {
+            let this = remaining.min(sector_size);
+            let end = offset + this as usize;
+            let decoded =
+                decode_mpq_block(&raw[offset..end], this, encryption_key.map(|k| k + index))?;
+            result.extend(decoded.iter());
+
+            offset = end;
+            remaining -= this;
+            index += 1;
         }
 
         Ok(result)
