@@ -1,7 +1,7 @@
 use std::io::Error as IoError;
 use std::io::{Read, Seek, Write};
 
-use byteorder::{ReadBytesExt, WriteBytesExt, LE};
+use byteorder::{LE, ReadBytesExt, WriteBytesExt};
 
 use crate::core::consts::*;
 use crate::core::error::MpqError;
@@ -259,6 +259,9 @@ impl SectorOffsets {
 
     pub fn all(&self) -> (u32, u32) {
         let len = self.offsets.len();
+        if len == 0 {
+            return (0, 0);
+        }
 
         (self.offsets[0], self.offsets[len - 1] - self.offsets[0])
     }
