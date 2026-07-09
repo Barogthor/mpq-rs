@@ -259,7 +259,7 @@ impl SectorOffsets {
 
     pub fn all(&self) -> (u32, u32) {
         let len = self.offsets.len();
-        if len == 0 {
+        if len <= 1 {
             return (0, 0);
         }
 
