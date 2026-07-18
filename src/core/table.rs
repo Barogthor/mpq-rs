@@ -21,7 +21,7 @@ impl FileHashTable {
         let info = seeker.info().hash_table_info;
         let expected_size = info.entries * u64::from(HASH_TABLE_ENTRY_SIZE);
         let raw_data = seeker.read(info.offset, info.size)?;
-        let decoded_data = decode_mpq_block(&raw_data, expected_size, Some(HASH_TABLE_KEY))?;
+        let decoded_data = decode_mpq_block(&raw_data, expected_size, Some(HASH_TABLE_KEY), false)?;
 
         let mut entries = Vec::with_capacity(info.entries as usize);
         let mut slice = &decoded_data[..];
@@ -136,7 +136,7 @@ impl FileBlockTable {
         let info = seeker.info().block_table_info;
         let expected_size = info.entries * u64::from(BLOCK_TABLE_ENTRY_SIZE);
         let raw_data = seeker.read(info.offset, info.size)?;
-        let decoded_data = decode_mpq_block(&raw_data, expected_size, Some(BLOCK_TABLE_KEY))?;
+        let decoded_data = decode_mpq_block(&raw_data, expected_size, Some(BLOCK_TABLE_KEY), false)?;
 
         let mut entries = Vec::with_capacity(info.entries as usize);
         let mut slice = &decoded_data[..];

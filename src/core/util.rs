@@ -156,11 +156,16 @@ pub fn calculate_file_key(
 /// the block. MPQ supports multiple compression types, and the compression
 /// type used for a particular block is specified in the first byte of the block
 /// as a set of bitflags.
+///
+/// Old-style imploded blocks (`MPQ_FILE_IMPLODE`) carry no method byte: the
+/// whole block is a raw PKWare DCL stream. `imploded` threads that flag in from
+/// the caller so the block is decompressed accordingly.
 // TODO: Add support for IMA ADCPM Mono/Stereo
 pub fn decode_mpq_block(
     input: &'_ [u8],
     uncompressed_size: u64,
     encryption_key: Option<u32>,
+    imploded: bool,
 ) -> Result<Cow<'_, [u8]>, MpqError> {
     let compressed_size = input.len() as u64;
     let mut buf = Cow::Borrowed(input);
@@ -170,6 +175,12 @@ pub fn decode_mpq_block(
     }
 
     if compressed_size < uncompressed_size {
+        // Imploded blocks have no method byte: the entire block is a raw
+        // PKWare DCL stream.
+        if imploded {
+            return Ok(Cow::Owned(explode::explode(&buf).map_err(|_| MpqError::Corrupted)?));
+        }
+
         let compression_type = buf[0];
 
         if compression_type & COMPRESSION_IMA_ADPCM_MONO_MONO != 0 {
@@ -191,9 +202,9 @@ pub fn decode_mpq_block(
         }
 
         if compression_type & COMPRESSION_PKWARE != 0 {
-            return Err(MpqError::UnsupportedCompression {
-                kind: "PKWare DCL".to_string(),
-            });
+            let decompressed =
+                explode::explode(&buf[1..]).map_err(|_| MpqError::Corrupted)?;
+            buf = Cow::Owned(decompressed);
         }
 
         if compression_type & COMPRESSION_BZIP2 != 0 {

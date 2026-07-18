@@ -124,6 +124,7 @@ impl<R: Read + Seek> Archive<R> {
                 &raw_data[slice_start..slice_end],
                 uncompressed_size,
                 encryption_key.map(|k| k + i as u32),
+                block_entry.is_imploded(),
             )?;
 
             result.extend(decoded_sector.iter());
@@ -153,8 +154,12 @@ impl<R: Read + Seek> Archive<R> {
 
         if block_entry.is_single_unit() {
             // one block, sector index 0 -> key is used unchanged
-            let decoded =
-                decode_mpq_block(&raw, block_entry.uncompressed_size, encryption_key)?;
+            let decoded = decode_mpq_block(
+                &raw,
+                block_entry.uncompressed_size,
+                encryption_key,
+                block_entry.is_imploded(),
+            )?;
             return Ok(decoded.into_owned());
         }
 
@@ -169,8 +174,12 @@ impl<R: Read + Seek> Archive<R> {
         while remaining > 0 {
             let this = remaining.min(sector_size);
             let end = offset + this as usize;
-            let decoded =
-                decode_mpq_block(&raw[offset..end], this, encryption_key.map(|k| k + index))?;
+            let decoded = decode_mpq_block(
+                &raw[offset..end],
+                this,
+                encryption_key.map(|k| k + index),
+                block_entry.is_imploded(),
+            )?;
             result.extend(decoded.iter());
 
             offset = end;

@@ -29,6 +29,7 @@ byte-slice-cast = "1.2.3"
 flate2 = "1.1.4"
 bzip2 = "0.6.0"
 indexmap = "2.11.4"
+explode = "0.1.2"
 
 [[bin]]
 name = "blp-cli"
