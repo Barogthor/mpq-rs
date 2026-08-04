@@ -6,6 +6,7 @@ use lazy_static::lazy_static;
 
 use crate::core::consts::*;
 use crate::core::error::*;
+use crate::core::{adpcm, huffman};
 
 lazy_static! {
     static ref CRYPTO_TABLE: [u32; 0x500] = generate_crypto_table();
@@ -143,7 +144,10 @@ pub fn calculate_file_key(
     let mut key = hash_string(plain_name, MPQ_HASH_FILE_KEY);
 
     if adjusted {
-        key = (key + file_offset) ^ file_size
+        // The sum really does cross `u32::MAX` on shipped archives, so it has
+        // to wrap the way StormLib's does: a plain `+` panicked in debug and
+        // wrapped silently in release.
+        key = key.wrapping_add(file_offset) ^ file_size
     }
 
     key
@@ -160,7 +164,17 @@ pub fn calculate_file_key(
 /// Old-style imploded blocks (`MPQ_FILE_IMPLODE`) carry no method byte: the
 /// whole block is a raw PKWare DCL stream. `imploded` threads that flag in from
 /// the caller so the block is decompressed accordingly.
-// TODO: Add support for IMA ADCPM Mono/Stereo
+///
+/// Compressed blocks name their methods in a single leading byte, which is a
+/// set of bitflags and may name several. That byte is consumed **once**, and
+/// the stages it selects are then applied in StormLib's `dcmp_table` order:
+///
+/// ```text
+/// BZIP2, PKWARE, ZLIB, HUFFMAN, ADPCM_STEREO, ADPCM_MONO
+/// ```
+///
+/// Sparse (`0x20`), LZMA (`0x12`), the empty mask and any unknown bit are
+/// refused rather than guessed at.
 pub fn decode_mpq_block(
     input: &'_ [u8],
     uncompressed_size: u64,
@@ -174,71 +188,128 @@ pub fn decode_mpq_block(
         decrypt_mpq_block(buf.to_mut(), encryption_key);
     }
 
-    if compressed_size < uncompressed_size {
-        // Imploded blocks have no method byte: the entire block is a raw
-        // PKWare DCL stream.
-        if imploded {
-            return Ok(Cow::Owned(explode::explode(&buf).map_err(|_| MpqError::Corrupted)?));
-        }
-
-        let compression_type = buf[0];
-
-        if compression_type & COMPRESSION_IMA_ADPCM_MONO_MONO != 0 {
-            return Err(MpqError::UnsupportedCompression {
-                kind: "IMA ADCPM Mono".to_string(),
-            });
-        }
-
-        if compression_type & COMPRESSION_IMA_ADPCM_MONO_STEREO != 0 {
-            return Err(MpqError::UnsupportedCompression {
-                kind: "IMA ADCPM Stereo".to_string(),
-            });
-        }
-
-        if compression_type & COMPRESSION_HUFFMAN != 0 {
-            return Err(MpqError::UnsupportedCompression {
-                kind: "Huffman".to_string(),
-            });
-        }
-
-        if compression_type & COMPRESSION_PKWARE != 0 {
-            let decompressed =
-                explode::explode(&buf[1..]).map_err(|_| MpqError::Corrupted)?;
-            buf = Cow::Owned(decompressed);
-        }
-
-        if compression_type & COMPRESSION_BZIP2 != 0 {
-            let mut decompressed = vec![0u8; uncompressed_size as usize];
-            let mut decompressor = bzip2::Decompress::new(false);
-            let status = decompressor.decompress(&buf[1..], &mut decompressed);
-
-            if !(status.is_ok() && status.unwrap() == bzip2::Status::Ok) {
-                return Err(MpqError::Corrupted);
-            }
-
-            decompressed.resize(decompressor.total_out() as usize, 0);
-            buf = Cow::Owned(decompressed);
-        }
-
-        if compression_type & COMPRESSION_ZLIB != 0 {
-            let mut decompressed = vec![0u8; uncompressed_size as usize];
-            let mut decompressor = flate2::Decompress::new(true);
-            let status = decompressor.decompress(
-                &buf[1..],
-                &mut decompressed,
-                flate2::FlushDecompress::Finish,
-            );
-
-            if !(status.is_ok() && status.unwrap() != flate2::Status::BufError) {
-                return Err(MpqError::Corrupted);
-            }
-
-            decompressed.resize(decompressor.total_out() as usize, 0);
-            buf = Cow::Owned(decompressed);
-        }
+    if compressed_size >= uncompressed_size {
+        // The sector did not shrink: it is stored verbatim, method byte
+        // included -- there is none.
+        return Ok(buf);
     }
 
-    Ok(buf)
+    // Imploded blocks have no method byte: the entire block is a raw
+    // PKWare DCL stream.
+    if imploded {
+        return Ok(Cow::Owned(
+            explode::explode(&buf).map_err(|_| MpqError::Corrupted)?,
+        ));
+    }
+
+    // A sector that announces itself as compressed but carries nothing cannot
+    // name a method; indexing it would panic.
+    if buf.is_empty() {
+        return Err(MpqError::Corrupted);
+    }
+
+    let compression_type = buf[0];
+
+    // The refusals come first, and each one is explicit: a mask this crate
+    // does not implement has to be loud, because the alternative is handing
+    // back bytes that are still compressed.
+    if compression_type == 0 {
+        // Nothing to apply, yet the sector shrank. Falling through would
+        // return the payload as if it were plain data.
+        return Err(MpqError::Corrupted);
+    }
+    if compression_type == COMPRESSION_LZMA {
+        return Err(MpqError::UnsupportedCompression {
+            kind: "LZMA".to_string(),
+        });
+    }
+    if compression_type & COMPRESSION_SPARSE != 0 {
+        return Err(MpqError::UnsupportedCompression {
+            kind: "SPARSE".to_string(),
+        });
+    }
+    if compression_type & (COMPRESSION_IMA_ADPCM_MONO_MONO | COMPRESSION_IMA_ADPCM_MONO_STEREO)
+        == (COMPRESSION_IMA_ADPCM_MONO_MONO | COMPRESSION_IMA_ADPCM_MONO_STEREO)
+    {
+        // Never observed. Which of the two StormLib would run is not something
+        // to guess: the refusal is on both bits being present, not on the
+        // exact value 0xC0.
+        return Err(MpqError::UnsupportedCompression {
+            kind: "IMA ADPCM mono and stereo at once".to_string(),
+        });
+    }
+    if compression_type & !COMPRESSION_KNOWN_BITS != 0 {
+        return Err(MpqError::UnsupportedCompression {
+            kind: format!("unknown method byte 0x{compression_type:02X}"),
+        });
+    }
+
+    let mut data: Cow<'_, [u8]> = Cow::Borrowed(&buf[1..]);
+
+    if compression_type & COMPRESSION_BZIP2 != 0 {
+        let mut decompressed = vec![0u8; uncompressed_size as usize];
+        let mut decompressor = bzip2::Decompress::new(false);
+        let status = decompressor.decompress(&data, &mut decompressed);
+
+        if !(status.is_ok() && status.unwrap() == bzip2::Status::Ok) {
+            return Err(MpqError::Corrupted);
+        }
+
+        decompressed.resize(decompressor.total_out() as usize, 0);
+        data = Cow::Owned(decompressed);
+    }
+
+    if compression_type & COMPRESSION_PKWARE != 0 {
+        data = Cow::Owned(explode::explode(&data).map_err(|_| MpqError::Corrupted)?);
+    }
+
+    if compression_type & COMPRESSION_ZLIB != 0 {
+        let mut decompressed = vec![0u8; uncompressed_size as usize];
+        let mut decompressor = flate2::Decompress::new(true);
+        let status = decompressor.decompress(
+            &data,
+            &mut decompressed,
+            flate2::FlushDecompress::Finish,
+        );
+
+        if !(status.is_ok() && status.unwrap() != flate2::Status::BufError) {
+            return Err(MpqError::Corrupted);
+        }
+
+        decompressed.resize(decompressor.total_out() as usize, 0);
+        data = Cow::Owned(decompressed);
+    }
+
+    if compression_type & COMPRESSION_HUFFMAN != 0 {
+        // The Huffman stream does not carry its output length. The sector's
+        // uncompressed size is a safe upper bound: what Huffman produces here
+        // is the ADPCM stream, which is smaller than the PCM it expands to.
+        data = Cow::Owned(huffman::decompress_huffman_len(
+            &data,
+            Some(uncompressed_size as usize),
+        )?);
+    }
+
+    // Stereo precedes mono in `dcmp_table`, and the two together were refused
+    // above, so at most one of these runs -- always last, which is why it can
+    // be held to the exact expected length.
+    if compression_type & COMPRESSION_IMA_ADPCM_MONO_STEREO != 0 {
+        data = Cow::Owned(adpcm::decompress_adpcm(
+            &data,
+            2,
+            uncompressed_size as usize,
+        )?);
+    }
+
+    if compression_type & COMPRESSION_IMA_ADPCM_MONO_MONO != 0 {
+        data = Cow::Owned(adpcm::decompress_adpcm(
+            &data,
+            1,
+            uncompressed_size as usize,
+        )?);
+    }
+
+    Ok(Cow::Owned(data.into_owned()))
 }
 
 /// This will try to compress the block using zlib compression.

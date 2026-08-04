@@ -30,6 +30,21 @@ pub const COMPRESSION_HUFFMAN: u8 = 0x01;
 pub const COMPRESSION_ZLIB: u8 = 0x02;
 pub const COMPRESSION_PKWARE: u8 = 0x08;
 pub const COMPRESSION_BZIP2: u8 = 0x10;
+/// Refused, not implemented. Sparse closes StormLib's `dcmp_table`.
+pub const COMPRESSION_SPARSE: u8 = 0x20;
+/// StormLib's LZMA marker. Refused, and it is a *whole byte*, not a pair of
+/// bits: `ZLIB | BZIP2` happens to be the same value, so a "these bits are
+/// known" check would let it through.
+pub const COMPRESSION_LZMA: u8 = 0x12;
+/// Every bit this crate recognises, refusals included. Anything outside it is
+/// a method we have never seen and must not silently pass through.
+pub const COMPRESSION_KNOWN_BITS: u8 = COMPRESSION_HUFFMAN
+    | COMPRESSION_ZLIB
+    | COMPRESSION_PKWARE
+    | COMPRESSION_BZIP2
+    | COMPRESSION_SPARSE
+    | COMPRESSION_IMA_ADPCM_MONO_MONO
+    | COMPRESSION_IMA_ADPCM_MONO_STEREO;
 
 pub const ASCII_UPPER_LOOKUP_SLASH_INSENSITIVE: [u8; 256] = [
     0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
